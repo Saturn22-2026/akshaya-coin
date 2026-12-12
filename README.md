@@ -26,7 +26,7 @@ python akshaya.py verify
 
 On Android, download the app and open the file. It is built for arm64 phones. Android asks you to allow installation of this file.
 
-https://github.com/Saturn22-2026/akshaya/releases/download/v1.0.0/Akshaya.apk
+https://github.com/Saturn22-2026/akshaya-coin/releases/download/v1.0.0/Akshaya.apk
 
 The app checks the published record, shows the supply schedule, and can mine a separate chain whose keys stay in the app's private files. You can also build it with JDK 17:
 
