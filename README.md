@@ -10,7 +10,10 @@ Each saved block is signed with ML-DSA-65. Anyone can check the chain with the p
 python akshaya.py verify
 python akshaya.py schedule
 python akshaya.py mine
+python akshaya.py node
 ```
+
+`node` listens on port 18777 and sends the public blocks to computers that connect. Another computer, or the Android app, downloads that same chain with `python akshaya.py follow HOST` and becomes a secondary node. A secondary node can share its receive address, restore a wallet from its recovery code, and send a payment to the primary node. The primary node checks the payment and mines it into the next block. Coins from mining can be sent after 100 more blocks. A block is stored only after its ML-DSA-65 signature checks. Only the published signing key can add blocks.
 
 Copy the `.blk` files, the `.sig` files, and `dilithium.pub`, then run `verify`. The spending key and `dilithium.sk` are not part of that check.
 

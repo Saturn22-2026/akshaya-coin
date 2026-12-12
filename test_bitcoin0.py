@@ -245,5 +245,100 @@ class BitcoinCoreTest(unittest.TestCase):
         self.assertTrue(_is_final(tx, 1, 0))
 
 
+class NetworkTests(unittest.TestCase):
+    def test_follower_downloads_the_signed_chain(self):
+        import socket
+        import tempfile
+        import threading
+        from pathlib import Path
+
+        import akshaya_net
+        from bitcoin0.block import parse_block
+
+        source = Path(__file__).resolve().parent / "akshaya-data"
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        ready = threading.Event()
+
+        def serve_one():
+            listener = socket.socket()
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", port))
+            listener.listen(1)
+            ready.set()
+            conn, addr = listener.accept()
+            try:
+                akshaya_net._serve_peer(conn, addr, source)
+            finally:
+                listener.close()
+
+        thread = threading.Thread(target=serve_one)
+        thread.start()
+        self.assertTrue(ready.wait(5))
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            akshaya_net.follow("127.0.0.1", port, dest)
+            got = sorted(dest.glob("*.blk"))
+            self.assertEqual(len(got), 2)
+            expected = parse_block((source / "00000001.blk").read_bytes()).hash_hex()
+            self.assertEqual(parse_block(got[-1].read_bytes()).hash_hex(), expected)
+        thread.join(10)
+        self.assertFalse(thread.is_alive())
+
+    def test_mature_payment_is_accepted(self):
+        from bitcoin0.chain import Chain
+
+        chain = Chain()
+        payer = Key.generate()
+        payee = Key.generate()
+        when = 1_700_000_000
+        for step in range(100):
+            chain.mine_to(payer.p2pkh_script(), timestamp=when + step * 600, now=when + step * 600)
+        tx = chain.create_payment(payer, payee.p2pkh_script(), COIN)
+        checked, end = __import__("bitcoin0.tx", fromlist=["parse_transaction"]).parse_transaction(tx.serialize(), 0)
+        self.assertEqual(end, len(tx.serialize()))
+        chain._fees([checked], chain.height + 1, chain.tip, when + 100 * 600)
+        young = Chain()
+        young.mine_to(payer.p2pkh_script(), timestamp=when, now=when)
+        with self.assertRaises(ConsensusError):
+            young.create_payment(payer, payee.p2pkh_script(), COIN)
+
+    def test_node_rejects_a_bad_payment(self):
+        import socket
+        import threading
+        from pathlib import Path
+
+        import akshaya_net
+
+        source = Path(__file__).resolve().parent / "akshaya-data"
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        ready = threading.Event()
+
+        def serve_one():
+            listener = socket.socket()
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", port))
+            listener.listen(1)
+            ready.set()
+            conn, addr = listener.accept()
+            try:
+                akshaya_net._serve_peer(conn, addr, source)
+            finally:
+                listener.close()
+
+        thread = threading.Thread(target=serve_one)
+        thread.start()
+        self.assertTrue(ready.wait(5))
+        with self.assertRaises(RuntimeError):
+            akshaya_net.submit_payment("127.0.0.1", port, b"\x00")
+        thread.join(20)
+        self.assertFalse(thread.is_alive())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,7 @@ def stagedPython = layout.buildDirectory.dir("python-src")
 tasks.register("stagePython", Copy) {
     from("../../akshaya.py")
     from("../../akshaya_app.py")
+    from("../../akshaya_net.py")
     from("../../bitcoin0") {
         include "*.py"
         into "bitcoin0"

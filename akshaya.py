@@ -196,7 +196,27 @@ def save_block(directory: Path, chain: Chain, block_hash: bytes) -> None:
     (directory / f"{stored.height:08d}.blk").write_bytes(stored.block.serialize())
 
 
-def mine_one(chain: Chain, key: Key, directory: Path, secret_key: bytes) -> None:
+def script_for_address(address: str) -> bytes:
+    payload = base58check_decode(address.strip())
+    if payload[:1] != b"\x00" or len(payload) != 21:
+        raise ValueError("that is not an Akshaya address")
+    return p2pkh_script(payload[1:])
+
+
+def parse_coins(text: str) -> int:
+    whole, _, frac = text.strip().partition(".")
+    if not whole.isdigit() or (frac and not frac.isdigit()) or len(frac) > 8:
+        raise ValueError("amount must look like 1.5")
+    return int(whole) * COIN + int((frac + "00000000")[:8])
+
+
+def mine_one(
+    chain: Chain,
+    key: Key,
+    directory: Path,
+    secret_key: bytes,
+    txs: list | None = None,
+) -> None:
     parent = chain.tip
     if parent is None:
         when = int(time.time())
@@ -210,7 +230,7 @@ def mine_one(chain: Chain, key: Key, directory: Path, secret_key: bytes) -> None
     pay_script = key.p2pkh_script()
     if issued >= MINED_CAP and chain.block_subsidy(chain.height + 1, issued) > 0:
         pay_script = first_wallet_script()
-    block = chain.mine_to(pay_script, timestamp=when, now=when)
+    block = chain.mine_to(pay_script, txs=list(txs or []), timestamp=when, now=when)
     save_block(directory, chain, block.hash())
     _sign_file(directory / f"{chain.blocks[block.hash()].height:08d}.blk", secret_key)
 
@@ -329,8 +349,22 @@ def main() -> None:
         mine_one(chain, key, DATA, secret_key)
         verify(DATA)
         report(chain, key)
+    elif command == "node":
+        from akshaya_net import PORT, local_addresses, serve
+
+        for address in local_addresses():
+            print(f"follow this computer at {address}:{PORT}")
+        serve(DATA, port=PORT)
+    elif command == "follow":
+        from akshaya_net import PORT, follow
+
+        if len(sys.argv) < 3:
+            raise SystemExit("usage: python akshaya.py follow HOST [PORT]")
+        host = sys.argv[2]
+        port = int(sys.argv[3]) if len(sys.argv) > 3 else PORT
+        follow(host, port, DATA)
     else:
-        raise SystemExit("commands: verify, schedule, mine")
+        raise SystemExit("commands: verify, schedule, mine, node, follow")
 
 
 if __name__ == "__main__":
