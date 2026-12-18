@@ -340,7 +340,7 @@ class Chain:
             for block_hash in self._path(tip_hash):
                 stored = self.blocks[block_hash]
                 self._apply(stored.block, stored.height)
-            return self.utxo
+            return dict(self.utxo)
         finally:
             self.utxo = previous
 
@@ -393,7 +393,7 @@ class Chain:
         if reserve and self.params.reserve_script is not None and parent_issued >= mined_cap and allowed > 0:
             to_wallet = sum(out.value for out in coinbase.outputs if out.script_pubkey == self.params.reserve_script)
             if to_wallet < allowed:
-                raise ConsensusError("reserve must be paid to the first wallet")
+                raise ConsensusError("reserve must be paid to the mine wallet")
         self.blocks[block.hash()].issued = parent_issued + (paid - fees)
         self._add_outputs(coinbase, height)
 

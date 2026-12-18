@@ -339,6 +339,188 @@ class NetworkTests(unittest.TestCase):
         thread.join(20)
         self.assertFalse(thread.is_alive())
 
+    def _copy_public(self, source, dest):
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in (
+            "dilithium.pub",
+            "00000000.blk",
+            "00000000.sig",
+            "00000001.blk",
+            "00000001.sig",
+        ):
+            (dest / name).write_bytes((source / name).read_bytes())
+
+    def test_sentinel_bundle_carries_the_chain_without_secrets(self):
+        import tempfile
+        from pathlib import Path
+
+        import akshaya_net
+
+        source = Path(__file__).resolve().parent / "akshaya-data"
+        with tempfile.TemporaryDirectory() as tmp:
+            origin = Path(tmp) / "origin"
+            dest = Path(tmp) / "dest"
+            self._copy_public(source, origin)
+            raw = b"queued-payment"
+            akshaya_net.store_payment(origin, raw)
+            blob = akshaya_net.export_bundle(origin)
+            self.assertNotIn(b"wallet.bin", blob)
+            self.assertFalse((origin / "dilithium.sk").exists() and (origin / "dilithium.sk").read_bytes() in blob)
+            text = akshaya_net.import_bundle(dest, blob)
+            self.assertIn("blocks added 2", text)
+            self.assertIn("payments waiting 1", text)
+            self.assertEqual(akshaya_net.pending_payments(dest), [raw])
+            again = akshaya_net.import_bundle(dest, blob)
+            self.assertIn("blocks added 0", again)
+            with self.assertRaises(ValueError):
+                akshaya_net.import_bundle(dest, b"not-a-bundle")
+
+    def test_sentinels_exchange_bundles(self):
+        import socket
+        import tempfile
+        import threading
+        from pathlib import Path
+
+        import akshaya_net
+
+        source = Path(__file__).resolve().parent / "akshaya-data"
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        ready = threading.Event()
+        with tempfile.TemporaryDirectory() as tmp:
+            origin = Path(tmp) / "origin"
+            dest = Path(tmp) / "dest"
+            self._copy_public(source, origin)
+            akshaya_net.store_payment(origin, b"carry-me")
+
+            def serve_one():
+                listener = socket.socket()
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                listener.bind(("127.0.0.1", port))
+                listener.listen(1)
+                ready.set()
+                conn, addr = listener.accept()
+                try:
+                    akshaya_net._serve_peer(conn, addr, origin)
+                finally:
+                    listener.close()
+
+            thread = threading.Thread(target=serve_one)
+            thread.start()
+            self.assertTrue(ready.wait(5))
+            akshaya_net.sync_with("127.0.0.1", port, dest, timeout=5)
+            self.assertEqual(len(list(dest.glob("*.blk"))), 2)
+            self.assertEqual(akshaya_net.pending_payments(dest), [b"carry-me"])
+            thread.join(10)
+            self.assertFalse(thread.is_alive())
+
+
+    def test_reserve_pays_the_second_wallet(self):
+        from akshaya import SECOND_WALLET, second_wallet_script
+
+        script = second_wallet_script()
+        self.assertNotEqual(script, b"")
+        chain = Chain(
+            ChainParams(
+                0x207FFFFF,
+                initial_subsidy=4 * COIN,
+                max_supply=8_888_888 * COIN,
+                era_percent=10,
+                reserve_amount=800_000 * COIN,
+                reserve_script=script,
+            )
+        )
+        cap = 8_088_888 * COIN
+        slot = 1_800_000_000
+        chain.mine_to(script, timestamp=slot, now=slot)
+        chain.blocks[chain.tip].issued = cap
+        chain.mine_to(script, timestamp=slot + 12, now=slot + 12)
+        paid = chain.blocks[chain.tip].block.transactions[0].outputs[0]
+        self.assertEqual(paid.value, 800_000 * COIN)
+        self.assertEqual(paid.script_pubkey, script)
+        self.assertEqual(SECOND_WALLET, "1NPmfRg1TxbNGEUANvXR6RW3YL63bUVY9y")
+
+    def test_unknown_rail_becomes_a_voucher(self):
+        import tempfile
+        from pathlib import Path
+
+        from akshaya_rail import ensure_rail, voucher_for
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            note = ensure_rail(directory, "hawala")
+            self.assertIn("hawala", note)
+            path = voucher_for(directory, "hawala", "shop-12", "1.5", "1Aqa5q7hoW7Ud63RfL3ddaXo19Siw9p5Nd")
+            self.assertTrue(path.exists())
+            self.assertIn(b"hawala", path.read_bytes())
+
+    def test_guard_refuses_a_peer_that_keeps_failing(self):
+        from akshaya_guard import Guard
+
+        guard = Guard()
+        self.assertEqual(guard.note("10.0.0.8", "bad-signature"), "watched")
+        self.assertEqual(guard.note("10.0.0.8", "bad-signature"), "watched")
+        self.assertEqual(guard.note("10.0.0.8", "bad-signature"), "banned")
+        with self.assertRaises(ConnectionError):
+            guard.allow("10.0.0.8")
+        self.assertIn("ECDSA", guard.status())
+
+
+    def test_portal_hides_the_destination_until_shown(self):
+        import tempfile
+        from pathlib import Path
+
+        from akshaya_portal import open_portal
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            hidden = open_portal(str(directory), "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080", "2", "bitcoin", "", "hide")
+            self.assertNotIn("bc1q", hidden)
+            self.assertNotIn("2", hidden.split("Security")[0])
+            shown = open_portal(str(directory), "", "", "", "", "show")
+            self.assertIn("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080", shown)
+            self.assertIn("was not paid", shown)
+
+    def test_quote_rises_when_someone_bids(self):
+        import tempfile
+        from pathlib import Path
+
+        from akshaya_bridge import add_offer, load_offers, quote
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            quiet = quote(0, [])
+            self.assertIn("quote 0.00000000", quiet)
+            add_offer(directory, "akshaya", 4 * COIN, "bitcoin", "bc1qtest")
+            louder = quote(0, load_offers(directory))
+            self.assertIn("open demand 4.00000000", louder)
+            self.assertNotIn("quote 0.00000000", louder)
+
+
+    def test_new_coins_spend_with_ml_dsa_not_ecdsa(self):
+        from akshaya import pay, spend_script
+        from bitcoin0.script import verify_script
+
+        chain = Chain()
+        miner = Key.generate()
+        receiver = Key.generate()
+        when = 1_700_000_000
+        locked = spend_script(miner)
+        for step in range(100):
+            chain.mine_to(locked, timestamp=when + step * 600, now=when + step * 600)
+        tx = pay(chain, miner, receiver.p2pkh_script(), COIN)
+        chain._fees([tx], chain.height + 1, chain.tip, when + 100 * 600)
+        pubkey = miner.pubkey
+        digest_input = tx.inputs[0]
+        self.assertGreater(len(digest_input.script_sig), 4000)
+        ecdsa_tx = pay(chain, miner, receiver.p2pkh_script(), COIN)
+        ecdsa_tx.inputs[0].script_sig = b""
+        miner.sign(ecdsa_tx, 0, locked)
+        self.assertFalse(verify_script(ecdsa_tx.inputs[0].script_sig, locked, ecdsa_tx, 0))
+        self.assertEqual(len(pubkey), 65)
+
 
 if __name__ == "__main__":
     unittest.main()

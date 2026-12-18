@@ -46,6 +46,13 @@
         android:text="@string/join" />
 
     <Button
+        android:id="@+id/sentinel_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/sentinel" />
+
+    <Button
         android:id="@+id/share_button"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -58,6 +65,13 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="@string/send" />
+
+    <Button
+        android:id="@+id/portal_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/portal" />
 
     <Button
         android:id="@+id/recovery_button"

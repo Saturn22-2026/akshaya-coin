@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Akshaya Coin</string>
-    <string name="intro">A local chain you can check yourself. It is not Bitcoin, and it has no public network.</string>
+    <string name="intro">Mine works with no internet. Sentinel carries the chain by a nearby link or a file. Fee 0. There is no gas. This is not Bitcoin.</string>
     <string name="mine">Mine</string>
     <string name="join">Join network</string>
+    <string name="sentinel">Sentinel</string>
     <string name="share">Share receive link</string>
     <string name="send">Send</string>
+    <string name="portal">Portal</string>
     <string name="recovery">Show recovery code</string>
     <string name="restore">Restore wallet</string>
     <string name="schedule">Supply schedule</string>

@@ -2,9 +2,10 @@ Akshaya Coin public record
 total 8888888.00000000
 initial reward 4.00000000
 mined cap 8088888.00000000
-then 800000.00000000 to 1GEmppXwPCgnywdqKYGSbq9TyVXVaxVWEY
 halving after every 10% of supply
 block spacing 12 seconds
+consensus heaviest proof of work, coinbase maturity 100, free target
+new coins spend with ML-DSA-87
 signature ML-DSA-65
 signer 30ca466905d9544fefc8f11d859e5124eb2472d01540fbe90f66b3be36ca50fb
 genesis 0140fa178ce655889a60623f745b787e5b4d04be3196ec45e04c5d063cc14ce2

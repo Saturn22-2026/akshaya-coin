@@ -125,6 +125,16 @@ def _eval(script: bytes, stack: list[bytes], tx: Transaction, input_index: int, 
 def _check_sig(signature: bytes, pubkey: bytes, script_code: bytes, tx: Transaction, input_index: int) -> bool:
     if not signature:
         return False
+    if len(pubkey) == 1952 and len(signature) == 3309:
+        from dilithium_py.ml_dsa import ML_DSA_65
+
+        digest = signature_hash(tx, input_index, script_code, 1)
+        return ML_DSA_65.verify(pubkey, digest, signature, ctx=b"Akshaya-ML-DSA-65-spend")
+    if len(pubkey) == 2592 and len(signature) == 4627:
+        from dilithium_py.ml_dsa import ML_DSA_87
+
+        digest = signature_hash(tx, input_index, script_code, 1)
+        return ML_DSA_87.verify(pubkey, digest, signature, ctx=b"Akshaya-ML-DSA-87-spend")
     hash_type = signature[-1]
     der = signature[:-1]
     cleaned = _find_and_delete(script_code, signature)
